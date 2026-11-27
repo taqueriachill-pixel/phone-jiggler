@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F1216">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Phone Jiggler</title>
+<style>
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+/* Layout: a single dark control panel; when running, the whole screen becomes the moving texture the mouse sits on. */
+:root{--bg:#0F1216;--panel:#171B21;--line:#2A303A;--ink:#E7EAEE;--ink2:#9AA3AE;--accent:#5CC8A8;--warn:#E7B35C;color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{min-height:100%;box-sizing:border-box;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 28px;display:flex;justify-content:center}
+.panel{width:100%;max-width:440px;display:flex;flex-direction:column;gap:18px}
+h1{margin:0;font-size:22px;letter-spacing:.02em}
+.sub{margin:0;color:var(--ink2);font-size:13px}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+legend{padding:0;margin-bottom:8px;font-size:12px;color:var(--ink2);letter-spacing:.08em}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.chip span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:14px}
+.chip input:checked+span{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.row label{font-size:14px}
+.row output{font-variant-numeric:tabular-nums;color:var(--ink2);min-width:4em;text-align:right}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.sw{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+.sw input{width:22px;height:22px;accent-color:var(--accent)}
+.start{border:0;border-radius:999px;background:var(--accent);color:#06281E;font:700 18px system-ui,sans-serif;min-height:56px;cursor:pointer}
+.start:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.note{font-size:12px;color:var(--ink2);margin:0;line-height:1.7}
+.note b{color:var(--ink)}
+/* running */
+#stage{position:fixed;inset:0;z-index:10;background:#fff;touch-action:none}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:fixed;left:0;right:0;bottom:0;z-index:11;padding:10px max(12px,env(safe-area-inset-left,0px)) calc(10px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(0,0,0,.55);color:#fff;font-size:12px}
+#hud button{border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.4);color:#fff;border-radius:999px;min-height:40px;padding:0 16px;font:600 14px system-ui,sans-serif}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:1px}
+.dot.on{background:var(--accent)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="wrap" id="setup">
+  <div class="panel">
+    <div>
+      <h1>Phone Jiggler</h1>
+      <p class="sub">画面の上に光学マウスを置くと、カーソルが動き続けます。</p>
+    </div>
+
+    <fieldset>
+      <legend>うごき</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="pat" value="circle" id="p-circle" checked><span>円</span></label>
+        <label class="chip"><input type="radio" name="pat" value="eight" id="p-eight"><span>8の字</span></label>
+        <label class="chip"><input type="radio" name="pat" value="wander" id="p-wander"><span>ふらふら</span></label>
+        <label class="chip"><input type="radio" name="pat" value="square" id="p-square"><span>四角</span></label>
+        <label class="chip"><input type="radio" name="pat" value="tiny" id="p-tiny"><span>小さく<br>左右</span></label>
+        <label class="chip"><input type="radio" name="pat" value="none" id="p-none"><span>振動だけ</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>調整</legend>
+      <div class="row"><label for="size">円の大きさ</label><output id="sizeV"></output></div>
+      <input type="range" id="size" min="1" max="10" value="5">
+      <div class="row"><label for="speed">速さ（1周の秒数）</label><output id="speedV"></output></div>
+      <input type="range" id="speed" min="2" max="20" value="6">
+      <div class="row"><label for="mode">動かし方</label>
+        <select id="mode" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 10px;font:inherit">
+          <option value="always">ずっと動かす</option>
+          <option value="interval" selected>ときどき動かす（自然に見える）</option>
+        </select></div>
+      <div class="row" id="intRow"><label for="every">間隔（約）</label><output id="everyV"></output></div>
+      <input type="range" id="every" min="10" max="240" step="10" value="60">
+      <label class="sw"><input type="checkbox" id="vib" checked>動くときに振動もする</label>
+    </fieldset>
+
+    <button class="start" id="start">はじめる</button>
+
+    <p class="note"><b>使い方</b>：はじめるを押してから、画面の真ん中あたりにマウスを置きます。画面はスリープしないようにします（このページを開いている間だけ）。画面の明るさは、スマホの設定で最大にしておいてください。</p>
+    <p class="note"><b>うまく動かないとき</b>：光学マウスは、画面のガラスの種類によっては読み取りにくいことがあります。マウスを少しずらす、画面の明るさを最大にする、透明な保護フィルムを貼る、で改善することがあります。それでも動かなければ「振動だけ」を使ってください。</p>
+  </div>
+</div>
+
+<div id="stage" hidden><canvas id="cv"></canvas></div>
+<div id="hud" hidden>
+  <span><span class="dot" id="dot"></span><span id="state">準備中</span></span>
+  <span id="lock"></span>
+  <button id="stop">止める</button>
+</div>
+
+<script>
+(()=>{
+const $=s=>document.querySelector(s);
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+/* restore */
+const P=LS.get('pj',{});if(P.pat){const r=document.getElementById('p-'+P.pat);if(r)r.checked=true}
+['size','speed','every'].forEach(k=>{if(P[k]!=null)$('#'+k).value=P[k]});if(P.mode)$('#mode').value=P.mode;if(P.vib!=null)$('#vib').checked=P.vib;
+function labels(){$('#sizeV').textContent=$('#size').value;$('#speedV').textContent=$('#speed').value+'秒';
+  const e=+$('#every').value;$('#everyV').textContent=e>=60?(e/60).toFixed(e%60?1:0)+'分ごと':e+'秒ごと';
+  const iv=$('#mode').value==='interval';$('#intRow').style.opacity=iv?1:.4;$('#every').disabled=!iv}
+['size','speed','every','mode'].forEach(k=>$('#'+k).addEventListener('input',labels));labels();
+function save(){LS.set('pj',{pat:document.querySelector('input[name=pat]:checked').value,size:+$('#size').value,speed:+$('#speed').value,every:+$('#every').value,mode:$('#mode').value,vib:$('#vib').checked})}
+
+/* texture: high-contrast speckle the mouse sensor can track */
+const tex=document.createElement('canvas');const T=512;tex.width=tex.height=T;
+(()=>{const g=tex.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,T,T);
+  let s=7;const r=()=>{s=(s*16807)%2147483647;return s/2147483647};
+  for(let i=0;i<9000;i++){const x=r()*T,y=r()*T,w=1+r()*4,h=1+r()*4;g.fillStyle=r()<.5?'#000':'#444';g.fillRect(x,y,w,h)}
+  for(let i=0;i<500;i++){g.strokeStyle='#000';g.lineWidth=1+r()*2;g.beginPath();const x=r()*T,y=r()*T;g.moveTo(x,y);g.lineTo(x+(r()-.5)*30,y+(r()-.5)*30);g.stroke()}})();
+
+const cv=$('#cv'),g=cv.getContext('2d');let W=0,H=0,DPR=1,pat=null;
+function size(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0);pat=g.createPattern(tex,'repeat')}
+addEventListener('resize',size);
+
+let running=false,wake=null,raf=0,t0=0,phase='move',phaseT=0,nextSwitch=0,vibT=null,wx=0,wy=0,wvx=0,wvy=0;
+function offset(t,kind,R,period){
+  const a=t/period*Math.PI*2;
+  if(kind==='circle')return[R*Math.cos(a),R*Math.sin(a)];
+  if(kind==='eight')return[R*Math.sin(a),R*Math.sin(2*a)/2];
+  if(kind==='square'){const p=(t/period)%1,q=p*4,k=Math.floor(q),f=q-k;const pts=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]];return[R*(pts[k][0]+(pts[k+1][0]-pts[k][0])*f),R*(pts[k][1]+(pts[k+1][1]-pts[k][1])*f)]}
+  if(kind==='tiny')return[R*.35*Math.sin(a*2),0];
+  if(kind==='wander'){wvx+=(Math.random()-.5)*.6;wvy+=(Math.random()-.5)*.6;wvx*=.96;wvy*=.96;wx+=wvx;wy+=wvy;
+    const d=Math.hypot(wx,wy);if(d>R){wx*=R/d;wy*=R/d;wvx*=-.5;wvy*=-.5}return[wx,wy]}
+  return[0,0];
+}
+let base=[0,0],moveClock=0,last=0;
+function draw(now){
+  if(!running)return;raf=requestAnimationFrame(draw);
+  const dt=last?Math.min(.1,(now-last)/1000):0;last=now;
+  const kind=document.querySelector('input[name=pat]:checked').value;
+  const R=+$('#size').value*12,period=+$('#speed').value;
+  const iv=$('#mode').value==='interval',every=+$('#every').value;
+  if(iv&&now>=nextSwitch){
+    if(phase==='move'){phase='rest';nextSwitch=now+every*1000*(.75+Math.random()*.5)}
+    else{phase='move';nextSwitch=now+period*1000*(1+Math.floor(Math.random()*2))}
+    applyVib();setState()}
+  if(!iv&&phase!=='move'){phase='move';applyVib();setState()}
+  if(phase==='move')moveClock+=dt;
+  const [ox,oy]=kind==='none'?[0,0]:offset(moveClock,kind,R,period);
+  g.save();g.translate(Math.round(ox)%T,Math.round(oy)%T);g.fillStyle=pat;g.fillRect(-T,-T,W+2*T,H+2*T);g.restore();
+}
+function applyVib(){
+  clearInterval(vibT);if(!navigator.vibrate)return;navigator.vibrate(0);
+  if(!$('#vib').checked||phase!=='move')return;
+  const kick=()=>navigator.vibrate([400,120,400,120,400]);kick();vibT=setInterval(kick,1500);
+}
+function setState(){
+  const on=phase==='move';$('#dot').classList.toggle('on',on);
+  $('#state').textContent=on?'うごかし中':'おやすみ中（つぎは少しあと）';
+}
+async function getWake(){try{if('wakeLock' in navigator){wake=await navigator.wakeLock.request('screen');$('#lock').textContent='スリープしません';wake.addEventListener('release',()=>{$('#lock').textContent=''})}else $('#lock').textContent='この端末は画面のスリープを止められません'}catch(e){$('#lock').textContent='スリープ防止を使えませんでした'}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running)getWake()});
+$('#start').onclick=async()=>{
+  save();$('#setup').hidden=true;$('#stage').hidden=false;$('#hud').hidden=false;size();
+  try{if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()}catch(e){}
+  running=true;phase='move';moveClock=0;last=0;nextSwitch=performance.now()+(+$('#speed').value)*1000*2;
+  await getWake();applyVib();setState();raf=requestAnimationFrame(draw);
+};
+$('#stop').onclick=()=>{running=false;cancelAnimationFrame(raf);clearInterval(vibT);if(navigator.vibrate)navigator.vibrate(0);
+  try{wake&&wake.release()}catch(e){}wake=null;try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
+  $('#stage').hidden=true;$('#hud').hidden=true;$('#setup').hidden=false};
+})();
+</script>
+
+</body>
+</html>
